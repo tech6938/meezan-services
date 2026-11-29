@@ -171,13 +171,13 @@
             const formData = {
                 pp_Version: '1.1',
                 pp_TxnType: 'MWALLET',
-                pp_MerchantID: 'MC990693',
+                pp_MerchantID: '10033464',
                 pp_Amount: parseInt(amount) * 100,
                 pp_TxnRefNo: ref,
                 pp_CustomerEmail: email,
                 pp_CustomerMobile: phone,
                 pp_ReturnURL: returnUrl,
-                pp_AccountNum: 'MC990693',
+                pp_AccountNum: '10033464',
                 pp_Language: 'EN'
             };
 
@@ -209,11 +209,11 @@
             submitBtn.onclick = function() {
                 submitToJazzCash(formData);
             };
-            
+
             // Remove old button
             const oldBtn = document.querySelector('.submit-btn');
             if (oldBtn) oldBtn.remove();
-            
+
             submitBtn.className += ' submit-btn';
             resultDiv.appendChild(submitBtn);
 

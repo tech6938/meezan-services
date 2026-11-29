@@ -135,6 +135,9 @@ class ReferralService
                 $referrer->increment('referral_total_earned', $earnedAmount);
                 $referrer->increment('referral_balance', $earnedAmount);
 
+                $wallet = $referrer->wallet()->firstOrCreate([], ['amount' => 0]);
+                $wallet->increment('amount', $earnedAmount);
+
                 $created[] = $log;
             }
         }

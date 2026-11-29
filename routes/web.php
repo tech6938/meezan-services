@@ -8,6 +8,7 @@ use App\Http\Controllers\BookingController;
 use App\Http\Controllers\ChatsController;
 use App\Http\Controllers\CommissionController;
 use App\Http\Controllers\MainCategoryController;
+use App\Http\Controllers\ManualWithdrawalController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\ReferralController;
 use App\Http\Controllers\ServiceRequestController;
@@ -155,6 +156,23 @@ Route::middleware(['admin.auth', 'admin.permission'])->group(function () {
         Route::get('/bookings/export-multi', 'exportBookingsMultiSheet')->name('bookings.exportMultiMulti');
         Route::get('/bookings/preview', 'previewBooking')->name('bookings.preview');
     });
+
+    Route::get('/withdrawals', [ManualWithdrawalController::class, 'index'])->name('withdrawals.index');
+    Route::get('/withdrawals/pending', [ManualWithdrawalController::class, 'index'])
+        ->defaults('pageStatus', 'pending')
+        ->name('withdrawals.pending');
+    Route::get('/withdrawals/approved', [ManualWithdrawalController::class, 'index'])
+        ->defaults('pageStatus', 'success')
+        ->name('withdrawals.approved');
+    Route::get('/withdrawals/rejected', [ManualWithdrawalController::class, 'index'])
+        ->defaults('pageStatus', 'failed')
+        ->name('withdrawals.rejected');
+    Route::get('/withdrawals/preview', [ManualWithdrawalController::class, 'preview'])
+        ->name('withdrawals.preview');
+    Route::get('/withdrawals/export', [ManualWithdrawalController::class, 'export'])
+        ->name('withdrawals.export');
+    Route::post('/withdrawals/{withdrawal}/status', [ManualWithdrawalController::class, 'updateStatus'])
+        ->name('withdrawals.updateStatus');
 
     Route::controller(TaxController::class)->group(function () {
         Route::get('/tax', 'index')->name('tax.index');

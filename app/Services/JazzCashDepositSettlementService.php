@@ -10,9 +10,18 @@ class JazzCashDepositSettlementService
 {
     public function isSuccessfulResponse(array $response): bool
     {
-        return ($response['pp_ResponseCode'] ?? '') === '121'
-            || ($response['pp_PaymentResponseCode'] ?? '') === '121'
-            || strtolower((string) ($response['pp_Status'] ?? '')) === 'completed';
+        $paymentCode = (string) ($response['pp_PaymentResponseCode'] ?? '');
+        $status = strtolower((string) ($response['pp_Status'] ?? ''));
+
+        if (in_array($status, ['pending', 'failed', 'cancelled'], true)) {
+            return false;
+        }
+
+        if ($paymentCode !== '') {
+            return $paymentCode === '121' && in_array($status, ['', 'completed'], true);
+        }
+
+        return $status === 'completed' || ($response['pp_ResponseCode'] ?? '') === '121';
     }
 
     public function settle(array $response, ?string $reference = null): bool

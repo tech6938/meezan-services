@@ -185,6 +185,27 @@
                                 </ul>
                             </li>
                         @endif
+                        @if (admin_can_route('withdrawals.index') ||
+                                admin_can_route('withdrawals.pending') ||
+                                admin_can_route('withdrawals.approved') ||
+                                admin_can_route('withdrawals.rejected'))
+                            <li class="dropdown {{ request()->routeIs('withdrawals.*') ? 'active' : '' }}">
+                                <a href="#" class="menu-toggle nav-link has-dropdown">
+                                    <i data-feather="credit-card"></i><span>Withdrawals</span>
+                                </a>
+                                <ul class="dropdown-menu">
+                                    @adminRouteAllowed('withdrawals.pending')
+                                        <li><a class="nav-link" href="{{ route('withdrawals.pending') }}">Pending</a></li>
+                                    @endadminRouteAllowed
+                                    @adminRouteAllowed('withdrawals.approved')
+                                        <li><a class="nav-link" href="{{ route('withdrawals.approved') }}">Approved</a></li>
+                                    @endadminRouteAllowed
+                                    @adminRouteAllowed('withdrawals.rejected')
+                                        <li><a class="nav-link" href="{{ route('withdrawals.rejected') }}">Rejected</a></li>
+                                    @endadminRouteAllowed
+                                </ul>
+                            </li>
+                        @endif
                         @if (admin_can_route('allBookings') ||
                                 admin_can_route('pendingBooking') ||
                                 admin_can_route('startBooking') ||

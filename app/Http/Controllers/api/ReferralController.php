@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\api;
 
 use App\Http\Controllers\Controller;
+use App\Models\CommissionLog;
 use App\Models\ReferralLog;
 use App\Models\Setting;
 use App\Models\User;
@@ -151,7 +152,11 @@ class ReferralController extends Controller
 
         $lifetimeEarning = (float) ($user->referral_total_earned ?? 0);
         $availableEarning = (float) ($user->referral_balance ?? 0);
-        $amountWithdrawn = round($lifetimeEarning - $availableEarning, 2);
+        $amountWithdrawn = (float) CommissionLog::query()
+            ->where('user_id', $user->id)
+            ->where('transaction_type', 'withdrawal')
+            ->where('status', 'success')
+            ->sum('booking_price');
         $appSharedWith = (int) ($user->referral_total_referrals ?? 0);
         $completedBookings = ReferralLog::where('referrer_user_id', $user->id)
             ->distinct('booking_id')

@@ -14,6 +14,8 @@ class CommissionLog extends Model
         'user_id',
         'shopkeeper_id',
         'sub_category_id',
+        'account_number',
+        'account_title',
         'commission_type',
         'transaction_type',
         'gateway',

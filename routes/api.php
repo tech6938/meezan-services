@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\api\{AddressController, AuthController, ChatController, NotificationController, ServiceRequestController, CategoryController, ProviderDashController, SMSController, UploadController};
 use App\Http\Controllers\api\{ShopKeeperAuthController, NearbyShopController, WalletController};
+use App\Http\Controllers\api\ManualWithdrawalController;
 use App\Http\Controllers\api\JazzCashController;
 use App\Http\Controllers\api\PaymentController;
 use App\Http\Controllers\api\Provider\BookingRequestController;
@@ -112,6 +113,9 @@ Route::middleware(['cors'])->group(function () {
 |--------------------------------------------------------------------------
 */
     Route::middleware('auth:sanctum')->group(function () {
+
+        Route::get('/withdrawals-history', [ManualWithdrawalController::class, 'history']);
+        Route::post('/manual-withdrawals', [ManualWithdrawalController::class, 'store']);
 
         // Nearby Shop
         Route::get('/shop/nearby', [NearbyShopController::class, 'nearbyShop']);

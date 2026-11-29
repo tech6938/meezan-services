@@ -88,37 +88,78 @@ class JazzCashService
         ?string $txnRefNo = null,
         string $billRef = 'INV123'
         ): array {
-        $endpoint = config("jazzcash.endpoints.{$this->env}.mwallet");
-
         $now = Carbon::now('Asia/Karachi');
         // Section 3.5: Must be set to 1 day after the transaction date
         $expiry = $now->copy()->addDay();
 
         $uniqueTxnRef = $txnRefNo ?? ('T' . $now->format('YmdHis'));
 
-        // Section 3.1: Complete schema required. Keep empty values as ""
-        $payload = [
-            'pp_Amount'            => (string) ($amount * 100), // Multiply by 100 (Section 3.3)
-            'pp_BankID'            => '',
-            'pp_BillReference'     => $billRef,
-            'pp_CNIC'              => $cnicLast6,
-            'pp_Description'       => 'Payment Transaction',
-            'pp_Language'          => 'EN',
-            'pp_MerchantID'        => $this->merchantId,
-            'pp_MobileNumber'      => $mobileNumber,
-            'pp_Password'          => $this->password,
-            'pp_ProductID'         => '',
-            'pp_SubMerchantID'     => '',
-            'pp_TxnCurrency'       => 'PKR',
-            'pp_TxnDateTime'       => $now->format('YmdHis'),
-            'pp_TxnExpiryDateTime' => $expiry->format('YmdHis'),
-            'pp_TxnRefNo'          => $uniqueTxnRef,
-            'ppmpf_1'              => '',
-            'ppmpf_2'              => '',
-            'ppmpf_3'              => '',
-            'ppmpf_4'              => '',
-            'ppmpf_5'              => '',
-        ];
+        if ($this->env === 'production') {
+            $endpoint = config('jazzcash.endpoints.production.mwallet');
+            $returnUrl = (string) config('jazzcash.return_url', '');
+            $subMerchantName = (string) config('jazzcash.sub_merchant_name', 'MEEZANSERVICES');
+
+            if (!filter_var($returnUrl, FILTER_VALIDATE_URL) || parse_url($returnUrl, PHP_URL_SCHEME) !== 'https') {
+                throw new \InvalidArgumentException('Set JAZZCASH_RETURN_URL to the approved public HTTPS return URL before using production payments.');
+            }
+
+            if (!preg_match('/^[A-Za-z]+$/', $subMerchantName)) {
+                throw new \InvalidArgumentException('JazzCash sub-merchant name must contain letters only.');
+            }
+
+            if (!preg_match('/^[A-Za-z0-9]+$/', $billRef)) {
+                throw new \InvalidArgumentException('JazzCash bill reference must contain letters and numbers only.');
+            }
+
+            $payload = [
+                'pp_Amount'            => (string) (int) round($amount * 100),
+                'pp_BankID'            => '',
+                'pp_BillReference'     => $billRef,
+                'pp_Description'       => 'Payment Transaction',
+                'pp_Language'          => 'EN',
+                'pp_MerchantID'        => $this->merchantId,
+                'pp_Password'          => $this->password,
+                'pp_ProductID'         => '',
+                'pp_ReturnURL'         => $returnUrl,
+                'pp_SubMerchantID'     => '',
+                'pp_SubMerchantName'   => $subMerchantName,
+                'pp_TxnCurrency'       => 'PKR',
+                'pp_TxnDateTime'       => $now->format('YmdHis'),
+                'pp_TxnExpiryDateTime' => $expiry->format('YmdHis'),
+                'pp_TxnRefNo'          => $uniqueTxnRef,
+                'pp_TxnType'           => 'MWALLET',
+                'pp_Version'           => '1.1',
+                'ppmpf_1'              => $mobileNumber,
+                'ppmpf_2'              => '',
+                'ppmpf_3'              => '',
+                'ppmpf_4'              => '',
+                'ppmpf_5'              => '',
+            ];
+        } else {
+            $endpoint = config("jazzcash.endpoints.{$this->env}.mwallet");
+            $payload = [
+                'pp_Amount'            => (string) (int) round($amount * 100),
+                'pp_BankID'            => '',
+                'pp_BillReference'     => $billRef,
+                'pp_CNIC'              => $cnicLast6,
+                'pp_Description'       => 'Payment Transaction',
+                'pp_Language'          => 'EN',
+                'pp_MerchantID'        => $this->merchantId,
+                'pp_MobileNumber'      => $mobileNumber,
+                'pp_Password'          => $this->password,
+                'pp_ProductID'         => '',
+                'pp_SubMerchantID'     => '',
+                'pp_TxnCurrency'       => 'PKR',
+                'pp_TxnDateTime'       => $now->format('YmdHis'),
+                'pp_TxnExpiryDateTime' => $expiry->format('YmdHis'),
+                'pp_TxnRefNo'          => $uniqueTxnRef,
+                'ppmpf_1'              => '',
+                'ppmpf_2'              => '',
+                'ppmpf_3'              => '',
+                'ppmpf_4'              => '',
+                'ppmpf_5'              => '',
+            ];
+        }
 
         // Hash is generated ONLY from non-empty items inside $payload
         $payload['pp_SecureHash'] = $this->generateHash($payload);
@@ -149,6 +190,10 @@ class JazzCashService
 
         if (in_array($status, ['failed', 'cancelled'], true)) {
             return 'failure';
+        }
+
+        if ($status === 'pending') {
+            return 'pending';
         }
 
         if (array_intersect($codes, ['124', '157'])) {
@@ -194,18 +239,19 @@ class JazzCashService
     public function getMerchantBalance(): array
     {
         $endpoint = config("jazzcash.endpoints.{$this->env}.merchant_balance");
-
         $payload = [
             'pp_MerchantID' => $this->merchantId,
-            'pp_Password'   => $this->password,
+            'pp_Password' => $this->password,
             'pp_TxnDateTime' => now()->tz('Asia/Karachi')->format('YmdHis'),
         ];
 
         $payload['pp_SecureHash'] = $this->generateHash($payload);
 
-        return Http::withHeaders([
+        $response = Http::withHeaders([
             'Content-Type' => 'application/json',
-        ])->post($endpoint, $payload)->json();
+        ])->post($endpoint, $payload);
+
+        return $response->json() ?? [];
     }
 
     /**
@@ -216,23 +262,18 @@ class JazzCashService
         $endpoint = config("jazzcash.endpoints.{$this->env}.refund");
 
         $payload = [
-            'pp_MerchantID'   => $this->merchantId,
-            'pp_Password'     => $this->password,
-            'pp_TxnRefNo'     => $txnRefNo,
-            'pp_Amount'       => (string) ((int) $amount), // Standard PKR string ("100")
-            'pp_TxnCurrency'  => 'PKR',
+            'pp_MerchantID' => $this->merchantId,
+            'pp_Password' => $this->password,
+            'pp_TxnRefNo' => $txnRefNo,
+            'pp_Amount' => (string) ((int) $amount),
+            'pp_TxnCurrency' => 'PKR',
             'pp_MerchantMPIN' => $this->merchantMpin,
-            ];
+        ];
+        $payload['pp_SecureHash'] = $this->generateHash($payload);
 
-            // Generate SHA256 Secure Hash
-            $payload['pp_SecureHash'] = $this->generateHash($payload);
-            // dd($payload['pp_SecureHash']);
-
-            $response = Http::withHeaders([
-            'Accept'       => 'application/json',
+        return Http::withHeaders([
+            'Accept' => 'application/json',
             'Content-Type' => 'application/json',
-            ])->post($endpoint, $payload);
-
-        return $response->json() ?? [];
+        ])->post($endpoint, $payload)->json() ?? [];
     }
 }

@@ -70,6 +70,12 @@ class JazzCashServiceTest extends TestCase
             'pp_PaymentResponseCode' => '124',
             'pp_Status' => 'Completed',
         ]));
+
+        $this->assertSame('pending', $service->classifyResponse([
+            'pp_ResponseCode' => '000',
+            'pp_PaymentResponseCode' => '121',
+            'pp_Status' => 'Pending',
+        ]));
     }
 
     private function serviceWithSalt(string $salt): JazzCashService

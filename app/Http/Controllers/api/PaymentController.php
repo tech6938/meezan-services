@@ -90,7 +90,7 @@ class PaymentController extends Controller
         // ========== SEND PAYMENT REQUEST TO JAZZCASH ==========
         try {
             $response = $this->jazzCash->payMWallet(
-                $request->mobile_number,
+                $request->account_number,
                 $request->cnic_last_6 ?? '',
                 $request->amount,
                 $txnRefNo
@@ -184,12 +184,12 @@ class PaymentController extends Controller
             'response_data' => $response,
         ]);
 
-        Log::warning('JazzCash Payment Failed', [
-            'transaction_id' => $transaction->id,
-            'reference' => $txnRefNo,
-            'response_code' => $response['pp_ResponseCode'] ?? 'N/A',
-            'response_message' => $response['pp_ResponseMessage'] ?? 'Unknown error',
-        ]);
+        // Log::warning('JazzCash Payment Failed', [
+        //     'transaction_id' => $transaction->id,
+        //     'reference' => $txnRefNo,
+        //     'response_code' => $response['pp_ResponseCode'] ?? 'N/A',
+        //     'response_message' => $response['pp_ResponseMessage'] ?? 'Unknown error',
+        // ]);
 
         // ========== FAILURE RESPONSE ==========
         return response()->json([
@@ -220,8 +220,10 @@ class PaymentController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'amount' => 'required|numeric|min:1',
-            'mobile_number' => 'required|string|regex:/^03[0-9]{9}$/',
-            'cnic_last_6' => 'required|string|size:6',
+            'account_number' => 'required|string|regex:/^03[0-9]{9}$/',
+            'cnic_last_6' => config('jazzcash.env') === 'production'
+                ? 'nullable|string|size:6'
+                : 'required|string|size:6',
         ]);
 
         if ($validator->fails()) {
@@ -299,8 +301,8 @@ class PaymentController extends Controller
 
         try {
             $response = $this->jazzCash->payMWallet(
-                $request->mobile_number,
-                $request->cnic_last_6,
+                $request->account_number,
+                $request->cnic_last_6 ?? '',
                 $amount,
                 $txnRefNo,
                 'WD' . $transaction->id
