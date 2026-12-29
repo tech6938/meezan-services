@@ -29,7 +29,9 @@ class PaymentController extends Controller
     {
         // Validate request
         $validator = Validator::make($request->all(), [
-            'mobile_number' => 'required|string|regex:/^03[0-9]{9}$/',
+            'mobile_number' => 'required_without_all:payment_token,pp_PaymentToken|nullable|string|regex:/^03[0-9]{9}$/',
+            'payment_token' => 'required_without_all:mobile_number,pp_PaymentToken|nullable|string',
+            'pp_PaymentToken' => 'required_without_all:mobile_number,payment_token|nullable|string',
             'cnic_last_6'   => 'nullable|string|size:6',
             'amount'        => 'required|numeric|min:1',
         ]);
@@ -89,12 +91,42 @@ class PaymentController extends Controller
 
         // ========== SEND PAYMENT REQUEST TO JAZZCASH ==========
         try {
-            $response = $this->jazzCash->payMWallet(
-                $request->account_number,
-                $request->cnic_last_6 ?? '',
-                $request->amount,
-                $txnRefNo
+            $tokenPayment = $request->filled('payment_token') || $request->filled('pp_PaymentToken');
+            $jazzCashEnvironment = (string) config('jazzcash.env', 'sandbox');
+            $configuredMerchantId = (string) config('jazzcash.merchant_id', '');
+            $paymentEndpoint = (string) config(
+                "jazzcash.endpoints.{$jazzCashEnvironment}." . ($tokenPayment ? 'wallet_token_pay' : 'mwallet'),
+                ''
             );
+
+            Log::info('JazzCash payment configuration selected.', [
+                'payment_mode' => $tokenPayment ? 'wallet_token' : 'legacy_mwallet',
+                'environment' => $jazzCashEnvironment,
+                'merchant_id_suffix' => $configuredMerchantId === ''
+                    ? null
+                    : substr($configuredMerchantId, -4),
+                'merchant_password_configured' => !empty(config('jazzcash.password')),
+                'integrity_salt_configured' => !empty(config('jazzcash.salt')),
+                'payment_endpoint_host' => parse_url($paymentEndpoint, PHP_URL_HOST),
+            ]);
+
+            if ($tokenPayment) {
+                $response = $this->jazzCash->payViaWalletToken(
+                    $request->filled('payment_token')
+                        ? $request->input('payment_token')
+                        : $request->input('pp_PaymentToken'),
+                    (float) $request->amount,
+                    $txnRefNo
+                );
+            } else {
+                // Legacy MWallet API call retained for existing client compatibility.
+                $response = $this->jazzCash->payMWallet(
+                    $request->input('mobile_number'),
+                    $request->cnic_last_6 ?? '',
+                    $request->amount,
+                    $txnRefNo
+                );
+            }
         } catch (\Exception $e) {
             // Update transaction as failed
             $transaction->update([
@@ -117,9 +149,19 @@ class PaymentController extends Controller
                 'response_data' => $response,
             ]);
 
+            Log::warning('JazzCash payment response signature validation failed.', [
+                'reference' => $txnRefNo,
+                'payment_mode' => $tokenPayment ? 'wallet_token' : 'legacy_mwallet',
+                'response_code' => $response['pp_ResponseCode'] ?? null,
+                'payment_response_code' => $response['pp_PaymentResponseCode'] ?? null,
+                'response_hash_present' => !empty($response['pp_SecureHash']),
+            ]);
+
             return response()->json([
                 'status'  => false,
-                'message' => 'Response signature verification failed.',
+                'message' => empty($response['pp_SecureHash'])
+                    ? ($response['pp_ResponseMessage'] ?? 'JazzCash returned an unsigned error response.')
+                    : 'Response signature verification failed.',
             ], 400);
         }
 
@@ -434,6 +476,68 @@ class PaymentController extends Controller
             'message' => $response['pp_ResponseMessage'] ?? 'Status inquiry request failed.',
             'data'    => $response,
         ], 400);
+    }
+
+    public function inquiryWalletToken(Request $request): JsonResponse
+    {
+        $request->validate([
+            'mobile_number' => 'required|string|regex:/^03[0-9]{9}$/',
+        ]);
+
+        $response = $this->jazzCash->inquiryWalletToken($request->mobile_number);
+
+        if (!$this->jazzCash->validateResponseHash($response)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Response signature verification failed.',
+                'data' => $response,
+            ], 400);
+        }
+
+        return response()->json([
+            'status' => $this->jazzCash->classifyResponse($response) === 'failure' ? false : true,
+            'message' => $response['pp_ResponseMessage'] ?? 'Token inquiry completed.',
+            'data' => $response,
+        ], $this->jazzCash->classifyResponse($response) === 'failure' ? 400 : 200);
+    }
+
+    public function deleteWalletToken(Request $request): JsonResponse
+    {
+        $request->validate([
+            'mobile_number' => 'required|string|regex:/^03[0-9]{9}$/',
+            'payment_token' => 'required|string',
+        ]);
+
+        $response = $this->jazzCash->deleteWalletToken(
+            $request->mobile_number,
+            $request->payment_token
+        );
+
+        if (!$this->jazzCash->validateResponseHash($response)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Response signature verification failed.',
+                'data' => $response,
+            ], 400);
+        }
+
+        $classification = $this->jazzCash->classifyResponse($response);
+        return response()->json([
+            'status' => $classification !== 'failure',
+            'message' => $response['pp_ResponseMessage'] ?? 'Token delete operation completed.',
+            'data' => $response,
+        ], $classification === 'failure' ? 400 : 200);
+    }
+
+    public function walletLinking(): JsonResponse
+    {
+        return response()->json([
+            'status' => true,
+            'message' => 'Open the Wallet Linking portal to link a JazzCash wallet.',
+            'data' => [
+                'wallet_linking_url' => config('jazzcash.endpoints.' . config('jazzcash.env') . '.wallet_linking'),
+            ],
+        ]);
     }
 
     private function settleWithdrawal(string $txnRefNo, bool $successful, array $response): void

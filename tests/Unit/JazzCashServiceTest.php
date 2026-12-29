@@ -40,6 +40,15 @@ class JazzCashServiceTest extends TestCase
         $this->assertTrue($service->validateResponseHash($response));
     }
 
+    public function test_response_hash_field_name_is_case_insensitive(): void
+    {
+        $service = $this->serviceWithSalt('test-salt');
+        $response = ['pp_ResponseCode' => '000'];
+        $response['pp_securehash'] = $service->generateHash($response);
+
+        $this->assertTrue($service->validateResponseHash($response));
+    }
+
     public function test_response_codes_are_classified_as_requested(): void
     {
         $service = $this->serviceWithSalt('test-salt');

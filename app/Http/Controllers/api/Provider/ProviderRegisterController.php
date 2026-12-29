@@ -263,7 +263,7 @@ class ProviderRegisterController extends Controller
     private function sendWelcomeNotification($user, $fcmToken)
     {
         $title = 'Welcome Back! 👋';
-        $body = 'Hello ' . ($user->full_name ?? 'User') . ', welcome to Mezaan Services!';
+        $body = 'Hello ' . ($user->full_name ?? 'User') . ', welcome to Meezan Services!';
 
         $data = [
             'type' => 'welcome',

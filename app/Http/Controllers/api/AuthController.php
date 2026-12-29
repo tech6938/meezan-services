@@ -157,7 +157,7 @@ class AuthController extends Controller
     private function sendWelcomeNotification($user, $fcmToken)
     {
         $title = 'Welcome Back! 👋';
-        $body = 'Hello ' . ($user->name ?? 'User') . ', welcome to Mezaan Services!';
+        $body = 'Hello ' . ($user->name ?? 'User') . ', welcome to Meezan Services!';
 
         $data = [
             'type' => 'welcome',

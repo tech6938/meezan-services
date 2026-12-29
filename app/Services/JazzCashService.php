@@ -28,7 +28,10 @@ class JazzCashService
      */
     public function inquiryStatus(string $txnRefNo): array
     {
-        $endpoint = config("jazzcash.endpoints.{$this->env}.status");
+        // V4.0 recurring-payment status endpoint.
+        $endpoint = $this->env === 'production'
+            ? config('jazzcash.endpoints.production.wallet_token_status')
+            : config("jazzcash.endpoints.{$this->env}.status");
 
         $payload = [
             'pp_TxnRefNo'   => $txnRefNo,
@@ -44,6 +47,76 @@ class JazzCashService
         ])->post($endpoint, $payload);
 
         return $response->json() ?? [];
+    }
+
+    /**
+     * Wallet Linking token inquiry (JazzCash V4.0 recurring payments).
+     */
+    public function inquiryWalletToken(string $mobileNumber): array
+    {
+        $payload = [
+            'pp_RequestID' => 'TI' . now('Asia/Karachi')->format('YmdHis') . random_int(100, 999),
+            'pp_MerchantID' => $this->merchantId,
+            'pp_MobileNumber' => $mobileNumber,
+            'pp_Password' => $this->password,
+        ];
+        $payload['pp_SecureHash'] = $this->generateHash($payload);
+
+        $endpoint = config("jazzcash.endpoints.{$this->env}.wallet_token_inquiry");
+        return Http::withHeaders(['Content-Type' => 'application/json'])
+            ->post($endpoint, $payload)->json() ?? [];
+    }
+
+    /**
+     * Charge a customer wallet using the migrated payment token.
+     */
+    public function payViaWalletToken(
+        string $paymentToken,
+        float $amount,
+        string $txnRefNo,
+        ?string $billReference = null,
+        string $description = 'MWALLET Payment v4.0'
+    ): array {
+        $now = now('Asia/Karachi');
+        $expiry = $now->copy()->addDay();
+        $billReference = $billReference ?? ('B' . ltrim($txnRefNo, 'T'));
+
+        $payload = [
+            'pp_MerchantID' => $this->merchantId,
+            'pp_Password' => $this->password,
+            'pp_PaymentToken' => $paymentToken,
+            'pp_TxnRefNo' => $txnRefNo,
+            'pp_Amount' => (string) $amount,
+            'pp_TxnCurrency' => 'PKR',
+            'pp_TxnDateTime' => $now->format('YmdHis'),
+            'pp_BillReference' => $billReference,
+            'pp_Description' => $description,
+            'pp_TxnExpiryDateTime' => $expiry->format('YmdHis'),
+        ];
+        $payload['pp_SecureHash'] = $this->generateHash($payload);
+
+        $endpoint = config("jazzcash.endpoints.{$this->env}.wallet_token_pay");
+        return Http::withHeaders(['Content-Type' => 'application/json'])
+            ->post($endpoint, $payload)->json() ?? [];
+    }
+
+    /**
+     * Delete a customer wallet payment token.
+     */
+    public function deleteWalletToken(string $mobileNumber, string $paymentToken): array
+    {
+        $payload = [
+            'pp_RequestID' => 'TD' . now('Asia/Karachi')->format('YmdHis') . random_int(100, 999),
+            'pp_MerchantID' => $this->merchantId,
+            'pp_MobileNumber' => $mobileNumber,
+            'pp_Password' => $this->password,
+            'pp_PaymentToken' => $paymentToken,
+        ];
+        $payload['pp_SecureHash'] = $this->generateHash($payload);
+
+        $endpoint = config("jazzcash.endpoints.{$this->env}.wallet_token_delete");
+        return Http::withHeaders(['Content-Type' => 'application/json'])
+            ->post($endpoint, $payload)->json() ?? [];
     }
 
     /**
@@ -217,12 +290,13 @@ class JazzCashService
 
     public function validateResponseHash(array $responsePayload): bool
     {
-        $incomingHash = $responsePayload['pp_SecureHash'] ?? '';
-
-        // // Allow API error responses with empty hashes to pass through for code extraction
-        // if (empty($incomingHash) && isset($responsePayload['pp_ResponseCode']) && $responsePayload['pp_ResponseCode'] !== '000') {
-        //     return true;
-        // }
+        $incomingHash = '';
+        foreach ($responsePayload as $key => $value) {
+            if (strtolower((string) $key) === 'pp_securehash') {
+                $incomingHash = trim((string) $value);
+                break;
+            }
+        }
 
         if (empty($incomingHash)) {
             return false;
@@ -257,7 +331,7 @@ class JazzCashService
     /**
      * MWallet Refund API
      */
-    public function refundTransaction(string $txnRefNo, float $amount): array
+    public function refundTransaction(string $txnRefNo, float $amount, ?string $merchantMpin = null): array
     {
         $endpoint = config("jazzcash.endpoints.{$this->env}.refund");
 
@@ -267,7 +341,7 @@ class JazzCashService
             'pp_TxnRefNo' => $txnRefNo,
             'pp_Amount' => (string) ((int) $amount),
             'pp_TxnCurrency' => 'PKR',
-            'pp_MerchantMPIN' => $this->merchantMpin,
+            'pp_MerchantMPIN' => $merchantMpin ?? $this->merchantMpin,
         ];
         $payload['pp_SecureHash'] = $this->generateHash($payload);
 

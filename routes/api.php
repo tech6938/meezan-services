@@ -281,6 +281,9 @@ Route::middleware(['cors'])->group(function () {
 });
 Route::prefix('v1/jazzcash')->group(function () {
     Route::post('/pay', [PaymentController::class, 'pay']);
+    Route::post('/wallet-token/inquiry', [PaymentController::class, 'inquiryWalletToken']);
+    Route::post('/wallet-token/delete', [PaymentController::class, 'deleteWalletToken']);
+    Route::get('/wallet-linking', [PaymentController::class, 'walletLinking']);
     Route::post('/status-inquiry', [PaymentController::class, 'checkStatus']);
     Route::post('/refund', [PaymentController::class, 'refund']);
     Route::post('/withdraw', [PaymentController::class, 'withdraw'])->middleware('auth:sanctum');

@@ -22,11 +22,11 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/link', function () {
-    \Artisan::call('storage:link');
-    // \Artisan::call('cache:clear');
-    // \Artisan::call('config:clear');
-    // \Artisan::call('route:clear');
-    // \Artisan::call('view:clear');
+    // \Artisan::call('storage:link');
+    \Artisan::call('cache:clear');
+    \Artisan::call('config:clear');
+    \Artisan::call('route:clear');
+    \Artisan::call('view:clear');
 
     return "Cleared!";
 });
